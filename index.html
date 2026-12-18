@@ -1,0 +1,1356 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>House Maintenance Board</title>
+    <script id="hatch-space-target">
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const root = document.documentElement;
+      const target = params.get("hatch_target");
+      if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
+      const widget = params.get("hatch_view") === "widget";
+      root.dataset.hatchView = widget ? "widget" : "app";
+      if (widget) {
+        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+        root.dataset.hatchInstance = params.get("hatch_instance") || "";
+        const sizes = ["small", "medium", "large", "watch", "watch_round"];
+        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+        const style = document.createElement("style");
+        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+        document.head.prepend(style);
+      }
+    })();
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: #10151d;
+        color: #f2f5f9;
+        font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-size: 19px;
+        line-height: 1.35;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button, input, select, textarea { font-family: inherit; font-size: 17px; }
+      button { cursor: pointer; }
+      button:focus, input:focus, select:focus, textarea:focus, a:focus {
+        outline: 3px solid #f5b942;
+        outline-offset: 2px;
+      }
+      .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 22px 30px 22px; }
+      html[data-hatch-target="tv"] .wrap { padding: 27px 48px 27px 48px; max-width: none; }
+
+      /* Header */
+      .topbar { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+      .addr { margin-right: 22px; }
+      .addr .street { font-size: 27px; font-weight: 700; letter-spacing: 0.2px; }
+      .addr .today { color: #aebacd; font-size: 16px; margin-top: 1px; }
+      .nav { display: flex; flex-wrap: wrap; margin-left: auto; }
+      .nav button {
+        background: #1a2230; color: #dbe4f0; border: 1px solid #33415a;
+        border-radius: 10px; padding: 11px 17px; margin: 0 0 6px 8px;
+        font-size: 18px; font-weight: 600; min-height: 48px;
+      }
+      .nav button.active { background: #f5b942; color: #1c1503; border-color: #f5b942; }
+      .nav button.addbtn { background: #22402f; color: #b9ecd2; border-color: #2f6b4a; }
+
+      /* Stat boxes */
+      .stats { display: flex; flex-wrap: wrap; margin: 0 -6px 14px -6px; }
+      .stat {
+        flex: 1 1 150px; background: #1a2230; border: 1px solid #33415a;
+        border-radius: 14px; padding: 12px 16px; margin: 0 6px 10px 6px;
+      }
+      .stat .num { font-size: 38px; font-weight: 800; line-height: 1.05; }
+      .stat .lbl { color: #aebacd; font-size: 15px; margin-top: 2px; }
+      .stat.red .num { color: #ff6b5e; }
+      .stat.amber .num { color: #f5b942; }
+      .stat.blue .num { color: #5ea8ff; }
+      .stat.green .num { color: #4cc38a; }
+      .stat .nextname { font-size: 20px; font-weight: 700; line-height: 1.2; padding-top: 6px; }
+
+      h2.section { font-size: 23px; margin: 4px 0 10px 0; font-weight: 700; }
+      .muted { color: #aebacd; }
+      .small { font-size: 15px; }
+
+      /* Task rows */
+      .row {
+        display: flex; align-items: center; background: #1a2230;
+        border: 1px solid #2b3850; border-radius: 12px;
+        padding: 10px 14px; margin-bottom: 8px;
+      }
+      .dot { width: 16px; height: 16px; border-radius: 8px; margin-right: 14px; flex: none; background: #4cc38a; }
+      .dot.overdue { background: #ff6b5e; }
+      .dot.soon { background: #f5b942; }
+      .dot.later { background: #5ea8ff; }
+      .rowmain { flex: 1 1 auto; min-width: 0; margin-right: 12px; }
+      .rowname { font-size: 20px; font-weight: 650; }
+      .rowsub { color: #aebacd; font-size: 15px; margin-top: 1px; }
+      .duebox { flex: none; text-align: right; margin-right: 14px; width: 168px; }
+      .duebox .when { font-size: 18px; font-weight: 700; }
+      .duebox .date { color: #aebacd; font-size: 15px; }
+      .when.overdue { color: #ff6b5e; }
+      .when.soon { color: #f5b942; }
+      .when.later { color: #5ea8ff; }
+      .when.ok { color: #4cc38a; }
+      .actions { flex: none; display: flex; }
+      .btn {
+        background: #222d40; color: #e6edf7; border: 1px solid #3a4a66;
+        border-radius: 10px; padding: 10px 15px; margin-left: 8px;
+        font-size: 17px; font-weight: 600; min-height: 46px; min-width: 46px;
+      }
+      .btn:first-child { margin-left: 0; }
+      .btn.primary { background: #f5b942; color: #1c1503; border-color: #f5b942; }
+      .btn.green { background: #22402f; color: #b9ecd2; border-color: #2f6b4a; }
+      .btn.danger { background: #47211d; color: #ffc4bc; border-color: #7a352c; }
+      .btn:disabled { opacity: 0.35; cursor: default; }
+      .grouphead {
+        color: #8fa3bf; font-size: 15px; font-weight: 700;
+        letter-spacing: 1.2px; text-transform: uppercase;
+        margin: 14px 0 7px 2px;
+      }
+      .grouphead:first-child { margin-top: 2px; }
+
+      /* Toolbar + pagination */
+      .toolbar { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+      .toolbar .btn { margin: 0 8px 8px 0; }
+      .toolbar .count { color: #aebacd; font-size: 16px; margin: 0 0 8px 4px; }
+      .search {
+        background: #141b27; color: #f2f5f9; border: 1px solid #33415a;
+        border-radius: 10px; padding: 10px 13px; min-height: 46px;
+        margin: 0 8px 8px 0; width: 210px;
+      }
+      .pager { display: flex; align-items: center; justify-content: center; margin-top: 12px; }
+      .pager .pinfo { color: #aebacd; font-size: 16px; margin: 0 16px; min-width: 110px; text-align: center; }
+      .empty {
+        background: #1a2230; border: 1px dashed #33415a; border-radius: 12px;
+        padding: 26px 20px; text-align: center; color: #aebacd; font-size: 18px;
+      }
+      .hint { color: #7286a3; font-size: 14px; text-align: center; margin-top: 14px; }
+
+      /* Systems */
+      .cards { display: flex; flex-wrap: wrap; margin: 0 -6px; }
+      .card {
+        flex: 1 1 40%; background: #1a2230; border: 1px solid #2b3850;
+        border-radius: 14px; padding: 15px 17px; margin: 0 6px 12px 6px;
+      }
+      .card h3 { margin: 0 0 3px 0; font-size: 21px; }
+      .card .detail { color: #aebacd; font-size: 16px; margin-bottom: 8px; }
+      .card .notes { font-size: 16px; color: #dbe4f0; margin-bottom: 12px; }
+      .pill {
+        display: inline-block; border-radius: 20px; padding: 3px 12px;
+        font-size: 14px; font-weight: 700; margin-bottom: 9px;
+        background: #22402f; color: #b9ecd2;
+      }
+      .pill.watch { background: #4a3a12; color: #ffd98a; }
+      .pill.check { background: #4a3a12; color: #ffd98a; }
+      .pill.danger { background: #47211d; color: #ffc4bc; }
+      .pill.unknown { background: #2b3850; color: #c3d2e8; }
+
+      /* Backup */
+      .panels { display: flex; flex-wrap: wrap; margin: 0 -6px; }
+      .panel {
+        flex: 1 1 40%; background: #1a2230; border: 1px solid #2b3850;
+        border-radius: 14px; padding: 16px 18px; margin: 0 6px 12px 6px;
+      }
+      .panel h3 { margin: 0 0 6px 0; font-size: 20px; }
+      .panel p { color: #aebacd; font-size: 15px; margin: 0 0 10px 0; }
+      .codebox {
+        width: 100%; background: #0c1017; color: #b9ecd2;
+        border: 1px solid #33415a; border-radius: 10px;
+        padding: 10px 12px; font-family: monospace; font-size: 13px;
+        word-break: break-all; margin-bottom: 10px;
+      }
+      .panel .btn { margin: 0 8px 8px 0; }
+
+      /* Modal */
+      .overlay {
+        position: fixed; left: 0; top: 0; right: 0; bottom: 0;
+        background: rgba(5, 8, 13, 0.78); z-index: 50;
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px;
+      }
+      .modal {
+        background: #1c2636; border: 1px solid #3a4a66; border-radius: 16px;
+        width: 100%; max-width: 580px; max-height: 94%;
+        overflow-y: auto; padding: 20px 22px;
+      }
+      .modal h3 { margin: 0 0 4px 0; font-size: 23px; }
+      .modal .sub { color: #aebacd; font-size: 15px; margin-bottom: 14px; }
+      .field { margin-bottom: 12px; }
+      .field label { display: block; color: #aebacd; font-size: 14px; font-weight: 700; margin-bottom: 5px; }
+      .field input, .field select, .field textarea {
+        width: 100%; background: #111826; color: #f2f5f9;
+        border: 1px solid #3a4a66; border-radius: 10px;
+        padding: 11px 12px; min-height: 48px;
+      }
+      .field textarea { min-height: 62px; resize: vertical; }
+      .frow { display: flex; margin: 0 -5px; }
+      .frow .field { flex: 1 1 0; margin: 0 5px 12px 5px; }
+      .mbuttons { display: flex; flex-wrap: wrap; margin-top: 6px; }
+      .mbuttons .btn { margin: 0 8px 8px 0; padding: 12px 20px; font-size: 18px; }
+      .mbuttons .spacer { flex: 1 1 auto; }
+
+      .toast {
+        position: fixed; left: 50%; bottom: 34px; z-index: 60;
+        background: #f5b942; color: #1c1503; font-weight: 700; font-size: 17px;
+        border-radius: 12px; padding: 13px 22px; max-width: 90%;
+        text-align: center; display: none;
+        margin-left: -160px; width: 320px;
+      }
+
+      /* Compact height (TV 960x540 and similar) */
+      @media (max-height: 620px) {
+        body { font-size: 17px; }
+        .wrap { padding-top: 14px; padding-bottom: 14px; }
+        .topbar { margin-bottom: 9px; }
+        .addr .street { font-size: 23px; }
+        .nav button { padding: 8px 14px; min-height: 42px; font-size: 16px; }
+        .stats { margin-bottom: 8px; }
+        .stat { padding: 8px 14px; margin-bottom: 6px; }
+        .stat .num { font-size: 30px; }
+        .stat .nextname { font-size: 17px; padding-top: 3px; }
+        h2.section { font-size: 20px; margin-bottom: 7px; }
+        .row { padding: 7px 12px; margin-bottom: 6px; }
+        .rowname { font-size: 18px; }
+        .btn { padding: 8px 13px; min-height: 42px; font-size: 16px; }
+        .grouphead { margin: 9px 0 5px 2px; }
+        .toolbar { margin-bottom: 8px; }
+        .pager { margin-top: 8px; }
+        .hint { display: none; }
+        .card { padding: 11px 14px; margin-bottom: 9px; }
+        .card .notes { margin-bottom: 8px; }
+        .panel { padding: 12px 15px; }
+      }
+
+      .rowsub { max-height: 62px; overflow: hidden; }
+      .stat .nextname { max-height: 52px; overflow: hidden; }
+
+      /* TV target: 960x540, overscan-safe, never scrolls */
+      html[data-hatch-target="tv"] body { font-size: 16px; }
+      html[data-hatch-target="tv"] .topbar { flex-wrap: nowrap; margin-bottom: 9px; }
+      html[data-hatch-target="tv"] .addr { margin-right: 14px; flex: none; }
+      html[data-hatch-target="tv"] .addr .street { font-size: 21px; white-space: nowrap; }
+      html[data-hatch-target="tv"] .addr .today { font-size: 13px; white-space: nowrap; }
+      html[data-hatch-target="tv"] .nav { flex-wrap: nowrap; }
+      html[data-hatch-target="tv"] .nav button {
+        padding: 7px 11px; margin: 0 0 0 6px; font-size: 15px; min-height: 40px;
+        white-space: nowrap;
+      }
+      html[data-hatch-target="tv"] .stats { margin-bottom: 8px; flex-wrap: nowrap; }
+      html[data-hatch-target="tv"] .stat { padding: 8px 13px; margin-bottom: 0; min-width: 0; }
+      html[data-hatch-target="tv"] .stat .num { font-size: 27px; }
+      html[data-hatch-target="tv"] .stat .lbl {
+        font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      html[data-hatch-target="tv"] .stat .nextname {
+        font-size: 15px; padding-top: 3px; line-height: 1.2; max-height: 38px;
+      }
+      html[data-hatch-target="tv"] h2.section { font-size: 20px; margin-bottom: 7px; }
+      html[data-hatch-target="tv"] .row { padding: 7px 11px; margin-bottom: 6px; }
+      html[data-hatch-target="tv"] .rowname { font-size: 18px; line-height: 1.2; }
+      html[data-hatch-target="tv"] .rowsub { font-size: 13px; max-height: 19px; }
+      html[data-hatch-target="tv"] .duebox { width: 138px; margin-right: 11px; }
+      html[data-hatch-target="tv"] .duebox .when { font-size: 16px; white-space: nowrap; }
+      html[data-hatch-target="tv"] .duebox .date { font-size: 13px; white-space: nowrap; }
+      html[data-hatch-target="tv"] .btn {
+        padding: 7px 12px; min-height: 40px; font-size: 15px; margin-left: 6px;
+      }
+      html[data-hatch-target="tv"] .btn:first-child { margin-left: 0; }
+      html[data-hatch-target="tv"] .grouphead { margin: 8px 0 5px 2px; font-size: 13px; }
+      html[data-hatch-target="tv"] .toolbar { margin-bottom: 8px; flex-wrap: nowrap; }
+      html[data-hatch-target="tv"] .toolbar .btn { margin: 0 7px 0 0; white-space: nowrap; }
+      html[data-hatch-target="tv"] .toolbar .count { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      html[data-hatch-target="tv"] .search { display: none; }
+      html[data-hatch-target="tv"] .pager { margin-top: 8px; }
+      html[data-hatch-target="tv"] .hint { display: none; }
+      html[data-hatch-target="tv"] .card { padding: 12px 15px; margin-bottom: 10px; }
+      html[data-hatch-target="tv"] .card h3 { font-size: 19px; }
+      html[data-hatch-target="tv"] .card .detail { font-size: 14px; margin-bottom: 6px; }
+      html[data-hatch-target="tv"] .card .notes { font-size: 15px; margin-bottom: 9px; }
+      html[data-hatch-target="tv"] .panel { padding: 12px 15px; margin-bottom: 10px; }
+      html[data-hatch-target="tv"] .panel h3 { font-size: 17px; }
+      html[data-hatch-target="tv"] .panel p { font-size: 13px; margin-bottom: 7px; }
+      html[data-hatch-target="tv"] .codebox { height: 54px; margin-bottom: 8px; }
+      html[data-hatch-target="tv"] .modal { padding: 16px 19px; }
+      html[data-hatch-target="tv"] .modal h3 { font-size: 20px; }
+      html[data-hatch-target="tv"] .field { margin-bottom: 9px; }
+      html[data-hatch-target="tv"] .frow .field { margin-bottom: 9px; }
+      html[data-hatch-target="tv"] .field input,
+      html[data-hatch-target="tv"] .field select,
+      html[data-hatch-target="tv"] .field textarea { min-height: 42px; padding: 8px 11px; }
+      html[data-hatch-target="tv"] .field textarea { min-height: 46px; }
+
+      /* Phones */
+      @media (max-width: 640px) {
+        body { font-size: 17px; }
+        .wrap { padding: 14px 14px 26px 14px; }
+        .addr { margin-right: 0; margin-bottom: 8px; }
+        .addr .street { font-size: 23px; }
+        .nav { margin-left: 0; }
+        .nav button { padding: 10px 13px; margin: 0 7px 7px 0; font-size: 16px; min-height: 46px; }
+        .stat { flex: 1 1 42%; }
+        .stat .num { font-size: 30px; }
+        .row { flex-wrap: wrap; }
+        .rowmain { flex: 1 1 70%; }
+        .duebox { width: auto; text-align: left; margin: 6px 0 0 30px; order: 3; }
+        .actions { order: 4; margin: 8px 0 2px auto; }
+        .card, .panel { flex: 1 1 100%; }
+        .search { width: 100%; }
+        .frow { flex-wrap: wrap; }
+        .frow .field { flex: 1 1 42%; }
+        .toast { margin-left: -45%; width: 90%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="topbar">
+        <div class="addr">
+          <div class="street">816 Sheppard Ave</div>
+          <div class="today" id="todayLine"></div>
+        </div>
+        <div class="nav" id="nav">
+          <button type="button" data-view="home" id="navHome">Home</button>
+          <button type="button" data-view="tasks" id="navTasks">Tasks</button>
+          <button type="button" data-view="systems" id="navSystems">Systems</button>
+          <button type="button" data-view="history" id="navHistory">History</button>
+          <button type="button" data-view="backup" id="navBackup">Backup</button>
+          <button type="button" class="addbtn" id="navAdd">+ Add task</button>
+        </div>
+      </div>
+      <div id="view"></div>
+      <div class="hint">Remote: arrow keys move &middot; OK selects &middot; Back closes a dialog or returns Home. Anyone can edit &mdash; no PIN.</div>
+    </div>
+    <div id="modalRoot"></div>
+    <div class="toast" id="toast"></div>
+    <script>
+    /* House Maintenance Board — plain ES5, no external requests.
+       State lives in localStorage on this device (like the Chore Scoreboard).
+       Seeded once on first run; user edits are never overwritten. */
+    var STORE_KEY = "houseMaintenanceBoard.v1";
+    var CATEGORIES = ["Heating/Cooling", "Water/Plumbing", "Exterior", "Safety",
+                      "Appliances", "Bills/Renewals", "Big-ticket watch"];
+    var MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    var DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+    var state = null;
+    var currentView = "home";
+    var taskPage = 0, sysPage = 0, histPage = 0;
+    var taskCat = "All", taskSort = "cat", searchTerm = "";
+    var confirmCallback = null;
+    var lastFocusEl = null;
+    var storageOK = true;
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function toStr(d) {
+      return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+    function today() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+    function todayStr() { return toStr(today()); }
+    function parseDate(s) {
+      if (!s) return null;
+      var p = String(s).split("-");
+      if (p.length !== 3) return null;
+      var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+      if (isNaN(d.getTime())) return null;
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+    function fmtDate(s) {
+      var d = parseDate(s);
+      if (!d) return s || "";
+      return DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
+    }
+    function fmtShort(s) {
+      var d = parseDate(s);
+      if (!d) return s || "";
+      var y = d.getFullYear() !== today().getFullYear() ? " " + d.getFullYear() : "";
+      return MONTHS[d.getMonth()] + " " + d.getDate() + y;
+    }
+    function diffDays(s) {
+      var d = parseDate(s);
+      if (!d) return 9999;
+      return Math.round((d.getTime() - today().getTime()) / 86400000);
+    }
+    function addDaysStr(s, n) {
+      var d = parseDate(s) || today();
+      d.setDate(d.getDate() + n);
+      return toStr(d);
+    }
+    function addMonthsStr(s, n) {
+      var d = parseDate(s) || today();
+      var day = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + n);
+      var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, last));
+      return toStr(d);
+    }
+    function statusOf(task) {
+      var d = diffDays(task.due);
+      if (d < 0) return "overdue";
+      if (d <= 30) return "soon";
+      if (d <= 90) return "later";
+      return "ok";
+    }
+    function whenLabel(task) {
+      var d = diffDays(task.due);
+      if (d < -1) return "Overdue " + (-d) + "d";
+      if (d === -1) return "Overdue 1d";
+      if (d === 0) return "Due today";
+      if (d === 1) return "Tomorrow";
+      if (d <= 90) return "In " + d + " days";
+      return fmtShort(task.due);
+    }
+    function repeatLabel(task) {
+      if (!task.interval || task.unit === "once") return "One-off";
+      if (task.unit === "days") {
+        if (task.interval === 14) return "Every 2 weeks";
+        if (task.interval === 7) return "Weekly";
+        return "Every " + task.interval + " days";
+      }
+      if (task.interval === 1) return "Monthly";
+      if (task.interval === 12) return "Yearly";
+      return "Every " + task.interval + " months";
+    }
+    function money(n) {
+      if (n == null || n === "" || isNaN(n)) return "";
+      return "$" + Number(n).toFixed(2);
+    }
+    function newId(prefix) {
+      return prefix + new Date().getTime().toString(36) + Math.floor(Math.random() * 100000).toString(36);
+    }
+    function findTask(id) {
+      for (var i = 0; i < state.tasks.length; i++) if (state.tasks[i].id === id) return state.tasks[i];
+      return null;
+    }
+    function findSystem(id) {
+      for (var i = 0; i < state.systems.length; i++) if (state.systems[i].id === id) return state.systems[i];
+      return null;
+    }
+    function catIndex(c) {
+      for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i] === c) return i;
+      return 99;
+    }
+
+    /* ---------------- Seed (first run only) ---------------- */
+    function seedState() {
+      var t = function (name, cat, due, interval, unit, notes) {
+        return { id: newId("t"), name: name, cat: cat, due: due,
+                 interval: interval, unit: unit, notes: notes || "" };
+      };
+      var s = function (name, detail, status, notes, year) {
+        return { id: newId("s"), name: name, detail: detail, status: status,
+                 notes: notes || "", year: year || null };
+      };
+      return {
+        version: 1,
+        tasks: [
+          t("Test smoke & CO alarms", "Safety", "2026-12-20", 6, "months",
+            "New house — test every alarm now, then every 6 months."),
+          t("Confirm sump pump & backwater valve", "Water/Plumbing", "2026-12-20", 0, "once",
+            "Presence still unconfirmed. Check the basement for a sump pit and a backwater valve before heavy rain."),
+          t("Check basement floor drain, walkout threshold & downspouts", "Water/Plumbing", "2026-12-22", 3, "months",
+            "Seasonal check (every 3 months) and before heavy rain. Clear outlets and check the walkout threshold (warm rain expected Dec 23–24)."),
+          t("Garbage out — biweekly Wednesday", "Bills/Renewals", "2026-12-23", 14, "days",
+            "Curb before 7 a.m."),
+          t("CIBC mortgage payment — $4,631.16", "Bills/Renewals", "2026-12-24", 1, "months",
+            "On the 24th monthly. First payment Dec 24, 2026."),
+          t("Aviva home insurance payment — $207.47", "Bills/Renewals", "2026-12-24", 1, "months",
+            "Monthly plan through Sep 24, 2027. Policy P97612804HAB."),
+          t("Hot tub — confirm status, service or winterize", "Water/Plumbing", "2026-12-27", 0, "once",
+            "Beachcomber / Balboa. Running or winterized is unknown — check before deep freeze."),
+          t("Erase garage opener codes & re-pair remote", "Appliances", "2026-12-27", 0, "once",
+            "CH363C remote paired Dec 13, 2026. Erase-all (hold ceiling Learn button ~6s) still pending so the lost remote stops working, then re-pair."),
+          t("Furnace filter — check / replace", "Heating/Cooling", "2026-12-28", 3, "months",
+            "Unknown age at move-in — check now, note the size on the filter frame."),
+          t("House reserve check — $400–$500/mo target", "Big-ticket watch", "2027-01-01", 1, "months",
+            "10-year plan reserve: must-do items roughly $35k–$55k over the decade."),
+          t("Check next Durham water/sewer bill", "Bills/Renewals", "2027-01-09", 0, "once",
+            "Last bill $74.67 paid Dec 18, 2026 (period Nov 24–Dec 2, incl. $45.10 change-of-occupancy). Confirm billing cadence, then set it repeating."),
+          t("Garage door — lubricate & safety test", "Appliances", "2027-01-10", 6, "months",
+            "Chamberlain LiftMaster Elite. Lubricate rollers/hinges; test auto-reverse and photo-eyes."),
+          t("Wood stove WETT inspection — do not use flue yet", "Safety", "2027-01-15", 0, "once",
+            "Basement wood stove: chimney clay flue liner is cracked. Do not use the flue until a WETT professional confirms it is safe."),
+          t("Confirm 2027 property tax interim bill & PAD enrolment", "Bills/Renewals", "2027-01-15", 0, "once",
+            "2026 taxes ($8,505.15) were paid by the vendors. Confirm the 2027 interim bill and pre-authorized debit enrolment with the City of Pickering."),
+          t("Water heater replacement budget — Rheem 2015", "Big-ticket watch", "2027-03-01", 12, "months",
+            "8–12 year typical life — nearest big-ticket item. Keep replacement money earmarked; watch for leaks/rust."),
+          t("Dryer vent clean", "Appliances", "2027-03-15", 12, "months",
+            "Full vent run to outside — fire safety and drying time."),
+          t("Roof replacement budget — $13k–$18k", "Big-ticket watch", "2027-04-01", 12, "months",
+            "Asphalt shingle, roughly 10–15 years old. Replacement estimated $13,000–$18,000 when the time comes."),
+          t("AC service (spring)", "Heating/Cooling", "2027-04-15", 12, "months",
+            "Lennox, about 2010. Service before cooling season; clean condenser coils."),
+          t("Clean gutters & check downspouts", "Exterior", "2027-04-15", 6, "months",
+            "Spring and fall. Check downspout extensions carry water away from the foundation."),
+          t("Roof inspection & shingle check", "Exterior", "2027-04-15", 12, "months",
+            "Look for lifted/curling shingles, flashing and vent-boot wear after winter."),
+          t("Exterior caulking & grading check", "Exterior", "2027-05-15", 12, "months",
+            "Caulk windows/doors/penetrations; soil should slope away from the foundation."),
+          t("Replace smoke & CO alarm batteries", "Safety", "2027-06-01", 12, "months",
+            "Also check each alarm's expiry date — replace the whole unit if expired."),
+          t("Water heater flush", "Water/Plumbing", "2027-06-15", 12, "months",
+            "Rheem 2015. Flush sediment yearly to extend its remaining life."),
+          t("Furnace/AC replacement budget — Lennox ~2010", "Big-ticket watch", "2027-09-01", 12, "months",
+            "Furnace typical life 15–20 yrs, AC 12–17 yrs. Plan the replacement budget before it forces the issue."),
+          t("Furnace service (fall)", "Heating/Cooling", "2027-09-15", 12, "months",
+            "Lennox, about 2010. Service before heating season."),
+          t("Aviva home insurance renewal", "Bills/Renewals", "2027-11-24", 0, "once",
+            "Policy P97612804HAB renews Nov 24, 2027. Broker: Imroz Ahmad, Billyard Insurance Group.")
+        ],
+        systems: [
+          s("Water heater", "Rheem · 2015", "Watch",
+            "Typical life 8–12 years — the nearest big-ticket item. Flush yearly, watch for leaks or rust at the base, keep replacement money earmarked.", 2015),
+          s("Furnace & AC", "Lennox · about 2010", "Watch",
+            "Furnace typical life 15–20 years, AC 12–17. Filter every 3 months, furnace service in fall, AC service in spring.", 2010),
+          s("Roof", "Asphalt shingle · roughly 10–15 years old", "Watch",
+            "Replacement budget $13,000–$18,000 (1–3 days of work). Inspect shingles and flashing every spring."),
+          s("Garage door opener", "Chamberlain LiftMaster Elite Series", "Check soon",
+            "EverCharge battery backup, Security+ 315 MHz, purple Learn button. CH363C remote paired Dec 13, 2026; erase-all-codes still pending to disable the lost remote."),
+          s("Wood stove & chimney", "Basement · clay flue liner cracked", "Do not use",
+            "Do not use the flue until a WETT inspection confirms it is safe. Liner repair/replacement likely needed first."),
+          s("Sump pump & backwater valve", "Presence unconfirmed", "Unknown",
+            "Not yet confirmed whether the house has either. Check the basement floor drain, walkout threshold and any sump pit during heavy rain."),
+          s("Hot tub", "Beachcomber / Balboa", "Unknown",
+            "Status unknown at move-in — confirm whether it is running, drained or winterized, then set a service routine.")
+        ],
+        history: [
+          { id: newId("h"), name: "Durham water/sewer bill paid — $74.67", date: "2026-12-18",
+            cost: 74.67, note: "Period Nov 24–Dec 2, 2026, incl. $45.10 change-of-occupancy charge." },
+          { id: newId("h"), name: "Garage remote CH363C bought & paired", date: "2026-12-13",
+            cost: null, note: "Replaces the lost remote. Erase-all-codes still pending." },
+          { id: newId("h"), name: "Moved in — 816 Sheppard Ave", date: "2026-11-24",
+            cost: null, note: "Closing day. Aviva policy and CIBC mortgage started." }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        var raw = window.localStorage.getItem(STORE_KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.tasks && parsed.systems && parsed.history) return parsed;
+        }
+      } catch (e) { storageOK = false; }
+      var seeded = seedState();
+      state = seeded;
+      saveState();
+      return seeded;
+    }
+    function saveState() {
+      try {
+        window.localStorage.setItem(STORE_KEY, JSON.stringify(state));
+        storageOK = true;
+      } catch (e) { storageOK = false; }
+    }
+
+    /* ---------------- Rendering ---------------- */
+    function isTV() {
+      return document.documentElement.getAttribute("data-hatch-target") === "tv";
+    }
+    function pageSize(kind) {
+      if (isTV()) {
+        if (kind === "tasks") return 4;
+        if (kind === "systems") return 2;
+        if (kind === "history") return 5;
+        return 4; /* home */
+      }
+      var short = window.innerHeight <= 620;
+      if (kind === "tasks") return short ? 5 : 8;
+      if (kind === "systems") return short ? 4 : 6;
+      if (kind === "history") return short ? 6 : 9;
+      return short ? 5 : 7; /* home */
+    }
+    function sortedByDue(list) {
+      return list.slice().sort(function (a, b) {
+        if (a.due < b.due) return -1;
+        if (a.due > b.due) return 1;
+        return a.name < b.name ? -1 : 1;
+      });
+    }
+    function taskRow(task, showCat) {
+      var st = statusOf(task);
+      var sub = (showCat ? esc(task.cat) + " · " : "") + repeatLabel(task);
+      /* On TV keep rows to one sub-line; full notes live in Edit. */
+      if (task.notes && !isTV()) sub += " · " + esc(task.notes);
+      return '<div class="row">' +
+        '<div class="dot ' + st + '"></div>' +
+        '<div class="rowmain"><div class="rowname">' + esc(task.name) + '</div>' +
+        '<div class="rowsub">' + sub + '</div></div>' +
+        '<div class="duebox"><div class="when ' + st + '">' + whenLabel(task) + '</div>' +
+        '<div class="date">' + fmtDate(task.due) + '</div></div>' +
+        '<div class="actions">' +
+        '<button type="button" class="btn green" data-act="done" data-id="' + task.id + '">Done</button>' +
+        '<button type="button" class="btn" data-act="snooze" data-id="' + task.id + '">Snooze</button>' +
+        '<button type="button" class="btn" data-act="edit" data-id="' + task.id + '">Edit</button>' +
+        '</div></div>';
+    }
+    function pagerHtml(kind, page, pages) {
+      if (pages <= 1) return "";
+      return '<div class="pager">' +
+        '<button type="button" class="btn" data-act="page" data-kind="' + kind + '" data-dir="-1"' +
+          (page <= 0 ? " disabled" : "") + '>&larr; Prev</button>' +
+        '<div class="pinfo">Page ' + (page + 1) + " of " + pages + '</div>' +
+        '<button type="button" class="btn" data-act="page" data-kind="' + kind + '" data-dir="1"' +
+          (page >= pages - 1 ? " disabled" : "") + '>Next &rarr;</button></div>';
+    }
+    function clampPage(page, total, size) {
+      var pages = Math.max(1, Math.ceil(total / size));
+      if (page > pages - 1) page = pages - 1;
+      if (page < 0) page = 0;
+      return { page: page, pages: pages };
+    }
+
+    function renderHome() {
+      var overdue = 0, in30 = 0, in90 = 0, i, d;
+      for (i = 0; i < state.tasks.length; i++) {
+        d = diffDays(state.tasks[i].due);
+        if (d < 0) overdue++;
+        else if (d <= 30) in30++;
+        else if (d <= 90) in90++;
+      }
+      var urgent = sortedByDue(state.tasks.filter(function (t) { return diffDays(t.due) <= 90; }));
+      var size = pageSize("home");
+      var shown = urgent.slice(0, size);
+      var next = sortedByDue(state.tasks)[0];
+      var html = '<div class="stats">' +
+        '<div class="stat red"><div class="num">' + overdue + '</div><div class="lbl">Overdue</div></div>' +
+        '<div class="stat amber"><div class="num">' + in30 + '</div><div class="lbl">Due in next 30 days</div></div>' +
+        '<div class="stat blue"><div class="num">' + in90 + '</div><div class="lbl">Due in 31–90 days</div></div>' +
+        '<div class="stat green"><div class="nextname">' +
+          (next ? esc(next.name) : "Nothing scheduled") + '</div>' +
+          '<div class="lbl">' + (next ? "Next up · " + fmtDate(next.due) : "Add a task to get started") + '</div></div>' +
+        '</div>';
+      html += '<h2 class="section">Needs attention</h2>';
+      if (!shown.length) {
+        html += '<div class="empty">Nothing overdue or due in the next 90 days. The house is in good shape.</div>';
+      } else {
+        for (i = 0; i < shown.length; i++) html += taskRow(shown[i], true);
+        if (urgent.length > shown.length) {
+          html += '<div class="pager"><button type="button" class="btn primary" data-act="goto" data-view="tasks">' +
+            "See all " + urgent.length + ' items due in 90 days &rarr;</button></div>';
+        }
+      }
+      return html;
+    }
+
+    function visibleTasks() {
+      var list = state.tasks.filter(function (t) {
+        if (taskCat !== "All" && t.cat !== taskCat) return false;
+        if (searchTerm) {
+          var hay = (t.name + " " + t.cat + " " + (t.notes || "")).toLowerCase();
+          if (hay.indexOf(searchTerm.toLowerCase()) === -1) return false;
+        }
+        return true;
+      });
+      if (taskSort === "due") return sortedByDue(list);
+      return list.slice().sort(function (a, b) {
+        var ca = catIndex(a.cat), cb = catIndex(b.cat);
+        if (ca !== cb) return ca - cb;
+        if (a.due < b.due) return -1;
+        if (a.due > b.due) return 1;
+        return a.name < b.name ? -1 : 1;
+      });
+    }
+    function renderTasks() {
+      var list = visibleTasks();
+      var size = pageSize("tasks");
+      var c = clampPage(taskPage, list.length, size);
+      taskPage = c.page;
+      var shown = list.slice(taskPage * size, taskPage * size + size);
+      var html = '<div class="toolbar">' +
+        '<button type="button" class="btn" data-act="cyclecat">Category: <b>' + esc(taskCat) + '</b> &rsaquo;</button>' +
+        '<button type="button" class="btn" data-act="cyclesort">Sort: <b>' +
+          (taskSort === "cat" ? "Category" : "Due date") + '</b> &rsaquo;</button>' +
+        '<input class="search" id="searchBox" type="text" placeholder="Search tasks…" value="' + esc(searchTerm) + '" />' +
+        '<button type="button" class="btn green" data-act="add">+ Add task</button>' +
+        '<span class="count">' + list.length + (list.length === 1 ? " task" : " tasks") + '</span></div>';
+      if (!shown.length) {
+        html += '<div class="empty">No tasks match. Add one with the + Add task button.</div>';
+      } else {
+        var lastCat = null;
+        for (var i = 0; i < shown.length; i++) {
+          if (taskSort === "cat" && shown[i].cat !== lastCat) {
+            html += '<div class="grouphead">' + esc(shown[i].cat) + '</div>';
+            lastCat = shown[i].cat;
+          }
+          html += taskRow(shown[i], taskSort !== "cat");
+        }
+      }
+      html += pagerHtml("tasks", taskPage, c.pages);
+      return html;
+    }
+
+    function pillClass(status) {
+      if (status === "Do not use") return "pill danger";
+      if (status === "Watch") return "pill watch";
+      if (status === "Check soon") return "pill check";
+      if (status === "Unknown") return "pill unknown";
+      return "pill";
+    }
+    function renderSystems() {
+      var size = pageSize("systems");
+      var c = clampPage(sysPage, state.systems.length, size);
+      sysPage = c.page;
+      var shown = state.systems.slice(sysPage * size, sysPage * size + size);
+      var yearNow = today().getFullYear();
+      var html = '<div class="toolbar">' +
+        '<button type="button" class="btn green" data-act="addsystem">+ Add system</button>' +
+        '<span class="count">The big systems of the house — age, condition and budget notes.</span></div>';
+      if (!shown.length) {
+        html += '<div class="empty">No systems yet. Add the furnace, roof, water heater…</div>';
+      } else {
+        html += '<div class="cards">';
+        for (var i = 0; i < shown.length; i++) {
+          var s = shown[i];
+          var detail = esc(s.detail);
+          if (s.year) detail += " · about " + Math.max(0, yearNow - s.year) + " yrs old";
+          html += '<div class="card"><h3>' + esc(s.name) + '</h3>' +
+            '<div class="detail">' + detail + '</div>' +
+            '<span class="' + pillClass(s.status) + '">' + esc(s.status) + '</span>' +
+            '<div class="notes">' + esc(s.notes) + '</div>' +
+            '<button type="button" class="btn" data-act="editsystem" data-id="' + s.id + '">Edit</button></div>';
+        }
+        html += '</div>';
+      }
+      html += pagerHtml("systems", sysPage, c.pages);
+      return html;
+    }
+
+    function renderHistory() {
+      var list = state.history.slice().sort(function (a, b) {
+        return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0);
+      });
+      var size = pageSize("history");
+      var c = clampPage(histPage, list.length, size);
+      histPage = c.page;
+      var shown = list.slice(histPage * size, histPage * size + size);
+      var yearNow = today().getFullYear(), spent = 0, i;
+      for (i = 0; i < list.length; i++) {
+        if (list[i].cost && parseDate(list[i].date) &&
+            parseDate(list[i].date).getFullYear() === yearNow) spent += Number(list[i].cost);
+      }
+      var html = '<div class="toolbar"><span class="count" style="margin-left:0">' +
+        list.length + (list.length === 1 ? " entry" : " entries") +
+        (spent ? " · " + money(spent) + " logged in " + yearNow : "") + '</span></div>';
+      if (!shown.length) {
+        html += '<div class="empty">Nothing logged yet. Mark a task Done and it lands here.</div>';
+      } else {
+        for (i = 0; i < shown.length; i++) {
+          var h = shown[i];
+          html += '<div class="row"><div class="dot"></div>' +
+            '<div class="rowmain"><div class="rowname">' + esc(h.name) + '</div>' +
+            (h.note && !isTV() ? '<div class="rowsub">' + esc(h.note) + '</div>' : '') + '</div>' +
+            '<div class="duebox"><div class="when ok">' + (h.cost ? money(h.cost) : "Done") + '</div>' +
+            '<div class="date">' + fmtDate(h.date) + '</div></div>' +
+            '<div class="actions"><button type="button" class="btn" data-act="delhistory" data-id="' +
+            h.id + '">Delete</button></div></div>';
+        }
+      }
+      html += pagerHtml("history", histPage, c.pages);
+      return html;
+    }
+
+    function renderBackup() {
+      var code = exportCode();
+      return '<h2 class="section">Backup &amp; restore</h2>' +
+        '<p class="muted small" style="margin-top:-4px">The board is saved on this device. ' +
+        'Export a code to keep a copy or move the board to another TV or phone.' +
+        (storageOK ? '' : ' <b style="color:#ff6b5e">Warning: this browser is not saving — export a code before closing.</b>') + '</p>' +
+        '<div class="panels">' +
+        '<div class="panel"><h3>Export</h3>' +
+        '<p>' + state.tasks.length + ' tasks · ' + state.systems.length + ' systems · ' +
+        state.history.length + ' history entries. The code includes a checksum so a bad paste is caught.</p>' +
+        '<textarea class="codebox" id="exportBox" rows="4" readonly>' + esc(code) + '</textarea>' +
+        '<button type="button" class="btn primary" data-act="copycode">Copy code</button>' +
+        '<button type="button" class="btn" data-act="downloadcode">Download file</button></div>' +
+        '<div class="panel"><h3>Restore</h3>' +
+        '<p>Paste a backup code here. Restoring replaces everything currently on this board.</p>' +
+        '<textarea class="codebox" id="importBox" rows="4" placeholder="Paste backup code…"></textarea>' +
+        '<button type="button" class="btn primary" data-act="restore">Restore from code</button></div>' +
+        '</div>' +
+        '<div class="panel" style="margin:0"><h3>Start over</h3>' +
+        '<p>Replace the board with the original seeded list for 816 Sheppard Ave. Your edits and history will be lost — export first if unsure.</p>' +
+        '<button type="button" class="btn danger" data-act="reset">Reset to seeded board</button></div>';
+    }
+
+    function render(focusAct, focusId) {
+      var views = { home: renderHome, tasks: renderTasks, systems: renderSystems,
+                    history: renderHistory, backup: renderBackup };
+      $("view").innerHTML = views[currentView]();
+      var navIds = { home: "navHome", tasks: "navTasks", systems: "navSystems",
+                     history: "navHistory", backup: "navBackup" };
+      for (var v in navIds) {
+        if (navIds.hasOwnProperty(v)) {
+          $(navIds[v]).className = (v === currentView ? "active" : "");
+        }
+      }
+      $("todayLine").innerHTML = "House maintenance · " + fmtDate(todayStr());
+      var sb = $("searchBox");
+      if (sb) {
+        sb.oninput = function () { searchTerm = sb.value; taskPage = 0; renderKeepSearch(); };
+      }
+      if (focusAct) {
+        var el = findActionEl(focusAct, focusId);
+        if (el) { el.focus(); return; }
+      }
+    }
+    function renderKeepSearch() {
+      var sb = $("searchBox");
+      var pos = sb ? sb.selectionStart : null;
+      render();
+      var nsb = $("searchBox");
+      if (nsb) {
+        nsb.focus();
+        try { if (pos != null) nsb.setSelectionRange(pos, pos); } catch (e) {}
+      }
+    }
+    function findActionEl(act, id) {
+      var els = document.getElementsByTagName("button");
+      for (var i = 0; i < els.length; i++) {
+        if (els[i].getAttribute("data-act") === act &&
+            (!id || els[i].getAttribute("data-id") === id)) return els[i];
+      }
+      return null;
+    }
+    function gotoView(view) {
+      currentView = view;
+      render();
+      var navIds = { home: "navHome", tasks: "navTasks", systems: "navSystems",
+                     history: "navHistory", backup: "navBackup" };
+      if (navIds[view]) $(navIds[view]).focus();
+    }
+    var toastTimer = null;
+    function toast(msg) {
+      var t = $("toast");
+      t.innerHTML = esc(msg);
+      t.style.display = "block";
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.style.display = "none"; }, 3200);
+    }
+
+    /* ---------------- Modals ---------------- */
+    function openModal(html, focusId) {
+      lastFocusEl = document.activeElement;
+      $("modalRoot").innerHTML =
+        '<div class="overlay" id="overlay"><div class="modal" role="dialog" aria-modal="true">' +
+        html + '</div></div>';
+      var target = focusId ? $(focusId) : null;
+      if (!target) {
+        var btns = $("modalRoot").getElementsByTagName("button");
+        target = btns.length ? btns[0] : null;
+      }
+      if (target) target.focus();
+    }
+    function closeModal() {
+      $("modalRoot").innerHTML = "";
+      confirmCallback = null;
+      if (lastFocusEl && document.body.contains(lastFocusEl)) lastFocusEl.focus();
+    }
+    function modalOpen() { return !!$("overlay"); }
+
+    function openConfirm(title, body, confirmLabel, cb) {
+      confirmCallback = cb;
+      openModal('<h3>' + esc(title) + '</h3><div class="sub">' + esc(body) + '</div>' +
+        '<div class="mbuttons">' +
+        '<button type="button" class="btn danger" data-act="confirm-yes">' + esc(confirmLabel) + '</button>' +
+        '<button type="button" class="btn" data-act="modal-cancel">Cancel</button></div>',
+        null);
+      var btns = $("modalRoot").getElementsByTagName("button");
+      if (btns.length > 1) btns[1].focus(); /* Cancel focused first — safer with a remote */
+    }
+
+    function openDone(task) {
+      var oneOff = !task.interval || task.unit === "once";
+      openModal(
+        '<h3>Mark done</h3><div class="sub">' + esc(task.name) + ' · was due ' + fmtDate(task.due) +
+        (oneOff ? '. One-off task — it will leave the list and stay in History.'
+                : '. Next due rolls forward by ' + repeatLabel(task).toLowerCase() + '.') + '</div>' +
+        '<form id="doneForm"><div class="frow">' +
+        '<div class="field"><label for="doneDate">Date done</label>' +
+        '<input id="doneDate" type="date" value="' + todayStr() + '" /></div>' +
+        '<div class="field"><label for="doneCost">Cost $ (optional)</label>' +
+        '<input id="doneCost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" /></div></div>' +
+        '<div class="field"><label for="doneNote">Note (optional)</label>' +
+        '<input id="doneNote" type="text" placeholder="Who did it, what was found…" /></div>' +
+        '<div class="mbuttons">' +
+        '<button type="submit" class="btn green" id="doneSave">Save — done</button>' +
+        '<button type="button" class="btn" data-act="modal-cancel">Cancel</button></div></form>',
+        "doneSave");
+      $("doneForm").onsubmit = function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        var date = $("doneDate").value || todayStr();
+        var costRaw = $("doneCost").value;
+        var cost = costRaw === "" ? null : parseFloat(costRaw);
+        if (cost != null && isNaN(cost)) cost = null;
+        state.history.push({ id: newId("h"), name: task.name, date: date,
+                             cost: cost, note: $("doneNote").value || "" });
+        var msg;
+        if (oneOff) {
+          state.tasks = state.tasks.filter(function (x) { return x.id !== task.id; });
+          msg = "Done — logged in History.";
+        } else {
+          var next = task.due, guard = 0;
+          /* Advance at least one cycle (early completion counts),
+             then keep advancing until the date is after the done date
+             (long-overdue tasks land in the future, schedule preserved). */
+          do {
+            next = task.unit === "days" ? addDaysStr(next, task.interval)
+                                        : addMonthsStr(next, task.interval);
+            guard++;
+          } while (diffDays(next) <= diffDays(date) && guard < 600);
+          task.due = next;
+          msg = "Done — next due " + fmtDate(next) + ".";
+        }
+        saveState();
+        closeModal();
+        render();
+        toast(msg);
+        return false;
+      };
+    }
+
+    function catOptions(selected) {
+      var html = "";
+      for (var i = 0; i < CATEGORIES.length; i++) {
+        html += '<option value="' + esc(CATEGORIES[i]) + '"' +
+          (CATEGORIES[i] === selected ? " selected" : "") + '>' + esc(CATEGORIES[i]) + '</option>';
+      }
+      return html;
+    }
+    function openTaskForm(task) {
+      var isNew = !task;
+      if (isNew) {
+        task = { id: null, name: "", cat: "Heating/Cooling", due: todayStr(),
+                 interval: 6, unit: "months", notes: "" };
+      }
+      openModal(
+        '<h3>' + (isNew ? "Add task" : "Edit task") + '</h3>' +
+        '<div class="sub">Anyone can edit — no PIN.</div>' +
+        '<form id="taskForm">' +
+        '<div class="field"><label for="tfName">Task name</label>' +
+        '<input id="tfName" type="text" value="' + esc(task.name) + '" placeholder="e.g. Replace furnace filter" /></div>' +
+        '<div class="frow">' +
+        '<div class="field"><label for="tfCat">Category</label>' +
+        '<select id="tfCat">' + catOptions(task.cat) + '</select></div>' +
+        '<div class="field"><label for="tfDue">Next due</label>' +
+        '<input id="tfDue" type="date" value="' + esc(task.due) + '" /></div></div>' +
+        '<div class="frow">' +
+        '<div class="field"><label for="tfEvery">Repeat every</label>' +
+        '<input id="tfEvery" type="number" min="1" max="120" value="' +
+          (task.interval || 6) + '" /></div>' +
+        '<div class="field"><label for="tfUnit">Repeat unit</label>' +
+        '<select id="tfUnit">' +
+        '<option value="months"' + (task.unit === "months" ? " selected" : "") + '>months</option>' +
+        '<option value="days"' + (task.unit === "days" ? " selected" : "") + '>days</option>' +
+        '<option value="once"' + (task.unit === "once" || !task.interval ? " selected" : "") + '>one-off (no repeat)</option>' +
+        '</select></div></div>' +
+        '<div class="field"><label for="tfNotes">Notes</label>' +
+        '<textarea id="tfNotes" rows="2" placeholder="Details, sizes, who to call…">' +
+          esc(task.notes) + '</textarea></div>' +
+        '<div class="mbuttons">' +
+        '<button type="submit" class="btn primary" id="tfSave">' + (isNew ? "Add task" : "Save changes") + '</button>' +
+        '<button type="button" class="btn" data-act="modal-cancel">Cancel</button>' +
+        '<span class="spacer"></span>' +
+        (isNew ? "" : '<button type="button" class="btn danger" data-act="deletetask" data-id="' +
+          task.id + '">Delete</button>') +
+        '</div></form>',
+        "tfName");
+      $("taskForm").onsubmit = function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        var name = $("tfName").value.replace(/^\s+|\s+$/g, "");
+        if (!name) { toast("Give the task a name first."); $("tfName").focus(); return false; }
+        var unit = $("tfUnit").value;
+        var every = parseInt($("tfEvery").value, 10);
+        if (isNaN(every) || every < 1) every = 1;
+        var data = {
+          name: name, cat: $("tfCat").value,
+          due: $("tfDue").value || todayStr(),
+          unit: unit, interval: unit === "once" ? 0 : every,
+          notes: $("tfNotes").value || ""
+        };
+        if (isNew) {
+          data.id = newId("t");
+          state.tasks.push(data);
+        } else {
+          var existing = findTask(task.id);
+          if (existing) {
+            existing.name = data.name; existing.cat = data.cat; existing.due = data.due;
+            existing.unit = data.unit; existing.interval = data.interval;
+            existing.notes = data.notes;
+          }
+        }
+        saveState();
+        closeModal();
+        if (currentView !== "tasks" && currentView !== "home") currentView = "tasks";
+        render();
+        toast(isNew ? "Task added." : "Task saved.");
+        return false;
+      };
+    }
+
+    function openSystemForm(sys) {
+      var isNew = !sys;
+      if (isNew) sys = { id: null, name: "", detail: "", status: "OK", notes: "", year: null };
+      var statuses = ["OK", "Watch", "Check soon", "Unknown", "Do not use"];
+      var opts = "";
+      for (var i = 0; i < statuses.length; i++) {
+        opts += '<option value="' + statuses[i] + '"' +
+          (statuses[i] === sys.status ? " selected" : "") + '>' + statuses[i] + '</option>';
+      }
+      openModal(
+        '<h3>' + (isNew ? "Add system" : "Edit system") + '</h3>' +
+        '<div class="sub">Furnace, roof, water heater — the big things and their condition.</div>' +
+        '<form id="sysForm">' +
+        '<div class="field"><label for="sfName">Name</label>' +
+        '<input id="sfName" type="text" value="' + esc(sys.name) + '" placeholder="e.g. Water heater" /></div>' +
+        '<div class="frow">' +
+        '<div class="field"><label for="sfDetail">Make / model / age</label>' +
+        '<input id="sfDetail" type="text" value="' + esc(sys.detail) + '" placeholder="e.g. Rheem · 2015" /></div>' +
+        '<div class="field"><label for="sfStatus">Status</label>' +
+        '<select id="sfStatus">' + opts + '</select></div></div>' +
+        '<div class="field"><label for="sfNotes">Notes — condition, budget, what to watch</label>' +
+        '<textarea id="sfNotes" rows="3">' + esc(sys.notes) + '</textarea></div>' +
+        '<div class="mbuttons">' +
+        '<button type="submit" class="btn primary">' + (isNew ? "Add system" : "Save changes") + '</button>' +
+        '<button type="button" class="btn" data-act="modal-cancel">Cancel</button>' +
+        '<span class="spacer"></span>' +
+        (isNew ? "" : '<button type="button" class="btn danger" data-act="deletesystem" data-id="' +
+          sys.id + '">Delete</button>') +
+        '</div></form>',
+        "sfName");
+      $("sysForm").onsubmit = function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        var name = $("sfName").value.replace(/^\s+|\s+$/g, "");
+        if (!name) { toast("Give the system a name first."); $("sfName").focus(); return false; }
+        if (isNew) {
+          state.systems.push({ id: newId("s"), name: name, detail: $("sfDetail").value,
+            status: $("sfStatus").value, notes: $("sfNotes").value, year: null });
+        } else {
+          var existing = findSystem(sys.id);
+          if (existing) {
+            existing.name = name; existing.detail = $("sfDetail").value;
+            existing.status = $("sfStatus").value; existing.notes = $("sfNotes").value;
+          }
+        }
+        saveState();
+        closeModal();
+        currentView = "systems";
+        render();
+        toast(isNew ? "System added." : "System saved.");
+        return false;
+      };
+    }
+
+    /* ---------------- Backup code (checksummed) ---------------- */
+    function checksum(str) {
+      var h = 5381;
+      for (var i = 0; i < str.length; i++) {
+        h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+      }
+      var hex = h.toString(16);
+      while (hex.length < 8) hex = "0" + hex;
+      return hex;
+    }
+    function exportCode() {
+      var payload = { app: "house-maintenance-board", exportedAt: todayStr(), state: state };
+      var json = JSON.stringify(payload);
+      var b64 = window.btoa(unescape(encodeURIComponent(json)));
+      return "HMB1." + b64 + "." + checksum(b64);
+    }
+    function parseCode(code) {
+      code = String(code || "").replace(/\s+/g, "");
+      var parts = code.split(".");
+      if (parts.length !== 3 || parts[0] !== "HMB1") return null;
+      if (checksum(parts[1]) !== parts[2]) return null;
+      try {
+        var json = decodeURIComponent(escape(window.atob(parts[1])));
+        var payload = JSON.parse(json);
+        var s = payload && payload.state;
+        if (!s || !s.tasks || !s.systems || !s.history) return null;
+        if (Object.prototype.toString.call(s.tasks) !== "[object Array]") return null;
+        if (Object.prototype.toString.call(s.systems) !== "[object Array]") return null;
+        if (Object.prototype.toString.call(s.history) !== "[object Array]") return null;
+        return s;
+      } catch (e) { return null; }
+    }
+
+    /* ---------------- Actions ---------------- */
+    function closestAction(el) {
+      while (el && el !== document.body) {
+        if (el.getAttribute && el.getAttribute("data-act")) return el;
+        el = el.parentNode;
+      }
+      return null;
+    }
+    document.addEventListener("click", function (ev) {
+      var el = closestAction(ev.target);
+      if (!el) {
+        if (ev.target && ev.target.id === "overlay") closeModal();
+        return;
+      }
+      var act = el.getAttribute("data-act");
+      var id = el.getAttribute("data-id");
+      if (act === "goto") { gotoView(el.getAttribute("data-view")); }
+      else if (act === "done") { var t1 = findTask(id); if (t1) openDone(t1); }
+      else if (act === "edit") { var t2 = findTask(id); if (t2) openTaskForm(t2); }
+      else if (act === "add") { openTaskForm(null); }
+      else if (act === "addsystem") { openSystemForm(null); }
+      else if (act === "editsystem") { var s1 = findSystem(id); if (s1) openSystemForm(s1); }
+      else if (act === "snooze") {
+        var t3 = findTask(id);
+        if (t3) {
+          var base = diffDays(t3.due) < 0 ? todayStr() : t3.due;
+          t3.due = addDaysStr(base, 7);
+          saveState();
+          render("snooze", id);
+          toast("Snoozed to " + fmtDate(t3.due) + ".");
+        }
+      }
+      else if (act === "cyclecat") {
+        var opts = ["All"].concat(CATEGORIES);
+        var idx = 0;
+        for (var i = 0; i < opts.length; i++) if (opts[i] === taskCat) idx = i;
+        taskCat = opts[(idx + 1) % opts.length];
+        taskPage = 0;
+        render("cyclecat", null);
+      }
+      else if (act === "cyclesort") {
+        taskSort = taskSort === "cat" ? "due" : "cat";
+        taskPage = 0;
+        render("cyclesort", null);
+      }
+      else if (act === "page") {
+        var kind = el.getAttribute("data-kind");
+        var dir = parseInt(el.getAttribute("data-dir"), 10);
+        if (kind === "tasks") taskPage += dir;
+        else if (kind === "systems") sysPage += dir;
+        else if (kind === "history") histPage += dir;
+        render();
+        var pagerBtn = findActionEl("page", null);
+        var btns = document.getElementsByTagName("button");
+        for (var j = 0; j < btns.length; j++) {
+          if (btns[j].getAttribute("data-act") === "page" &&
+              btns[j].getAttribute("data-kind") === kind &&
+              btns[j].getAttribute("data-dir") === String(dir) && !btns[j].disabled) {
+            pagerBtn = btns[j]; break;
+          }
+        }
+        if (pagerBtn && !pagerBtn.disabled) pagerBtn.focus();
+        else if (pagerBtn) pagerBtn.focus();
+      }
+      else if (act === "modal-cancel") { closeModal(); }
+      else if (act === "confirm-yes") {
+        var cb = confirmCallback;
+        closeModal();
+        if (cb) cb();
+      }
+      else if (act === "deletetask") {
+        if (el.getAttribute("data-armed") === "1") {
+          state.tasks = state.tasks.filter(function (x) { return x.id !== id; });
+          saveState();
+          closeModal();
+          render();
+          toast("Task deleted.");
+        } else {
+          el.setAttribute("data-armed", "1");
+          el.innerHTML = "Tap again to delete";
+          el.focus();
+        }
+      }
+      else if (act === "deletesystem") {
+        if (el.getAttribute("data-armed") === "1") {
+          state.systems = state.systems.filter(function (x) { return x.id !== id; });
+          saveState();
+          closeModal();
+          render();
+          toast("System deleted.");
+        } else {
+          el.setAttribute("data-armed", "1");
+          el.innerHTML = "Tap again to delete";
+          el.focus();
+        }
+      }
+      else if (act === "delhistory") {
+        var entry = null;
+        for (var k = 0; k < state.history.length; k++) {
+          if (state.history[k].id === id) entry = state.history[k];
+        }
+        openConfirm("Delete history entry?",
+          entry ? entry.name + " · " + fmtDate(entry.date) : "",
+          "Delete entry",
+          function () {
+            state.history = state.history.filter(function (x) { return x.id !== id; });
+            saveState();
+            render();
+            toast("History entry deleted.");
+          });
+      }
+      else if (act === "copycode") {
+        var box = $("exportBox");
+        if (box) {
+          box.focus(); box.select();
+          var ok = false;
+          try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+          toast(ok ? "Backup code copied." : "Code selected — press Copy on the remote/keyboard.");
+        }
+      }
+      else if (act === "downloadcode") {
+        try {
+          var blob = new Blob([exportCode()], { type: "text/plain" });
+          var url = window.URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = "house-maintenance-backup-" + todayStr() + ".txt";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { window.URL.revokeObjectURL(url); }, 2000);
+          toast("Backup file downloaded.");
+        } catch (e) {
+          toast("Download not supported here — copy the code instead.");
+        }
+      }
+      else if (act === "restore") {
+        var parsed = parseCode($("importBox") ? $("importBox").value : "");
+        if (!parsed) {
+          toast("That code did not check out — paste the full backup code and try again.");
+          return;
+        }
+        openConfirm("Restore this backup?",
+          "It has " + parsed.tasks.length + " tasks, " + parsed.systems.length +
+          " systems and " + parsed.history.length +
+          " history entries. Everything currently on this board will be replaced.",
+          "Restore backup",
+          function () {
+            state = parsed;
+            saveState();
+            taskPage = 0; sysPage = 0; histPage = 0;
+            gotoView("home");
+            toast("Backup restored.");
+          });
+      }
+      else if (act === "reset") {
+        openConfirm("Reset to the seeded board?",
+          "Your edits, added tasks and history on this device will be replaced with the original 816 Sheppard Ave list.",
+          "Reset board",
+          function () {
+            state = seedState();
+            saveState();
+            taskPage = 0; sysPage = 0; histPage = 0;
+            taskCat = "All"; searchTerm = "";
+            gotoView("home");
+            toast("Board reset to the seeded list.");
+          });
+      }
+    });
+
+    /* Nav */
+    (function () {
+      var nav = $("nav");
+      var btns = nav.getElementsByTagName("button");
+      for (var i = 0; i < btns.length; i++) {
+        (function (btn) {
+          btn.onclick = function () {
+            var view = btn.getAttribute("data-view");
+            if (view) gotoView(view);
+            else openTaskForm(null);
+          };
+        })(btns[i]);
+      }
+    })();
+
+    /* ---------------- Remote / keyboard navigation ---------------- */
+    function focusables() {
+      var root = modalOpen() ? $("modalRoot") : document.body;
+      var els = root.querySelectorAll("button, input, select, textarea, a[href]");
+      var out = [];
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (el.disabled) continue;
+        var r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        out.push(el);
+      }
+      return out;
+    }
+    function moveFocus(dir) {
+      var els = focusables();
+      if (!els.length) return false;
+      var cur = document.activeElement;
+      var idx = -1, i;
+      for (i = 0; i < els.length; i++) if (els[i] === cur) idx = i;
+      if (idx === -1) { els[0].focus(); return true; }
+      var cr = cur.getBoundingClientRect();
+      var cx = cr.left + cr.width / 2, cy = cr.top + cr.height / 2;
+      var best = null, bestScore = null;
+      for (i = 0; i < els.length; i++) {
+        if (i === idx) continue;
+        var r = els[i].getBoundingClientRect();
+        var x = r.left + r.width / 2, y = r.top + r.height / 2;
+        var dx = x - cx, dy = y - cy;
+        var primary, secondary;
+        if (dir === "right") { if (dx <= 4) continue; primary = dx; secondary = Math.abs(dy); }
+        else if (dir === "left") { if (dx >= -4) continue; primary = -dx; secondary = Math.abs(dy); }
+        else if (dir === "down") { if (dy <= 4) continue; primary = dy; secondary = Math.abs(dx); }
+        else { if (dy >= -4) continue; primary = -dy; secondary = Math.abs(dx); }
+        var score = primary + secondary * 2.2;
+        if (bestScore === null || score < bestScore) { bestScore = score; best = els[i]; }
+      }
+      if (best) { best.focus(); return true; }
+      return false;
+    }
+    document.addEventListener("keydown", function (ev) {
+      var code = ev.keyCode || ev.which;
+      var key = ev.key || "";
+      var target = ev.target;
+      var tag = target && target.tagName ? target.tagName.toLowerCase() : "";
+      var inField = tag === "input" || tag === "textarea" || tag === "select";
+      /* Back: LG webOS 461, Escape 27 */
+      if (code === 461 || key === "Escape" || code === 27) {
+        if (modalOpen()) { closeModal(); ev.preventDefault(); }
+        else if (currentView !== "home") { gotoView("home"); ev.preventDefault(); }
+        return;
+      }
+      var dir = null;
+      if (key === "ArrowRight" || code === 39) dir = "right";
+      else if (key === "ArrowLeft" || code === 37) dir = "left";
+      else if (key === "ArrowDown" || code === 40) dir = "down";
+      else if (key === "ArrowUp" || code === 38) dir = "up";
+      if (!dir) return;
+      if (inField) {
+        /* Let text fields keep left/right; up/down still move between fields,
+           except in a textarea where all arrows edit text. */
+        if (tag === "textarea") return;
+        if (tag === "select") return;
+        if (dir === "left" || dir === "right") return;
+      }
+      if (moveFocus(dir)) ev.preventDefault();
+    });
+
+    var lastShort = window.innerHeight <= 620;
+    window.addEventListener("resize", function () {
+      var short = window.innerHeight <= 620;
+      if (short !== lastShort) { lastShort = short; if (!modalOpen()) render(); }
+    });
+
+    /* ---------------- Init ---------------- */
+    state = loadState();
+    render();
+    $("navHome").focus();
+    </script>
+  </body>
+</html>
